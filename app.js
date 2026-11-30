@@ -32,13 +32,19 @@ const ABBR = { a: 'artery', art: 'artery', aa: 'arteries', v: 'v', pca: 'posteri
 const ALT = [[/\bbasilar trunk\b/g, 'basilar artery'], [/\bspinothalamic( tract)?\b/g, 'anterolateral system'],
   [/\b(great )?vein galen\b/g, 'great cerebral vein'], [/\bgalen vein\b/g, 'great cerebral vein'],
   [/\bnucleus solitarius\b/g, 'solitary nucleus'], [/\bnucleus tractus solitarius\b/g, 'solitary nucleus'],
-  [/\bsylvian aqueduct\b/g, 'cerebral aqueduct'], [/\baqueduct sylvius\b/g, 'cerebral aqueduct'],
+  [/\bsylvian aqueduct\b/g, 'cerebral aqueduct'], [/\b(sylvian|lateral) fissure\b/g, 'sylvian sulcus'], [/\brolandic (sulcus|fissure)\b/g, 'sulcus rolando'], [/\bfissure rolando\b/g, 'sulcus rolando'], [/\baqueduct sylvius\b/g, 'cerebral aqueduct'],
   [/\bedinger westphal\b/g, 'ew'], [/\bpontine paramedian reticular formation\b/g, 'pprf'], [/\bparamedian pontine reticular formation\b/g, 'pprf'],
   [/\bcerebrospinal fluid\b/g, 'csf'], [/\bfourth ventricle\b/g, '4th ventricle'], [/\bthird ventricle\b/g, '3rd ventricle']];
 function alts(label) {
   const A = new Set([label]);
   const base = label.replace(/\s*\([^)]*\)/g, '').trim(); A.add(base);
   (label.match(/\(([^)]*)\)/g) || []).forEach(p => { p = p.slice(1, -1).trim(); if (/^[A-Z0-9][A-Z0-9 ]{1,9}$/.test(p) || /^CN [IVX]+$/.test(p)) A.add(p); });
+  // "Lateral (Sylvian) sulcus" → "Sylvian sulcus": a bracket inside the label is another name for the word before it
+  const mid = label.match(/^(.*?)(\S+)\s*\(([^)]+)\)\s+(\S.*)$/);
+  if (mid && !/^[A-Z0-9][A-Z0-9 ]{1,9}$/.test(mid[3]) && !/^[IVX]+$/.test(mid[3])) A.add(mid[1] + mid[3] + ' ' + mid[4]);
+  // "Basal vein (Rosenthal)" → "vein of Rosenthal", "Rosenthal vein"
+  const epo = label.match(/^(.*?)(\S+)\s*\((?:of )?([A-Z][a-zé]+)\)\s*$/);
+  if (epo) { A.add(epo[2] + ' of ' + epo[3]); A.add(epo[3] + ' ' + epo[2]); A.add(epo[3]); }
   if (label.includes(':')) A.add(label.split(':')[0]);
   if (base.includes('→')) A.add(base.split('→')[0]);
   if (base.includes(' / ')) base.split(' / ').forEach(x => A.add(x));
@@ -52,6 +58,9 @@ function softAlts(label) {                                   // half-answers tha
   const base = label.replace(/\s*\([^)]*\)/g, '').trim(), A = new Set();
   if (base.includes(' — ')) base.split(' — ').forEach(x => A.add(x));
   if (base.includes(' → ')) A.add(base.split(' → ')[1]);
+  const mid = label.match(/^(.*?)(\S+)\s*\(([^)]+)\)\s+(\S.*)$/);
+  if (mid && mid[1].includes(' — ')) A.add(mid[1].split(' — ')[1] + mid[3] + ' ' + mid[4]);   // "temporal horn"
+
   return [...A].map(norm).filter(x => x.length > 3);
 }
 function lev(a, b) {
@@ -68,7 +77,7 @@ const OPP = [['anterior', 'posterior'], ['superior', 'inferior'], ['medial', 'la
   ['anteromedial', 'posteromedial'], ['ventromedial', 'ventrolateral'], ['dorsomedial', 'dorsolateral'], ['posterolateral', 'posteromedial'],
   ['anterolateral', 'anteromedial'], ['crossed', 'uncrossed'], ['ipsilateral', 'contralateral'], ['sensory', 'motor'], ['upper', 'lower'],
   ['greater', 'lesser'], ['major', 'minor'], ['deep', 'superficial'], ['anterior', 'inferior'], ['posterior', 'superior'], ['inferior', 'posterior'], ['superior', 'anterior'],
-  ['lateral', 'ventral'], ['medial', 'dorsal']];
+  ['lateral', 'ventral'], ['medial', 'dorsal'], ['central', 'lateral']];
 function clash(u, a) {
   const U = new Set(u.split(' ')), A = new Set(a.split(' '));
   if (OPP.some(([x, y]) => (U.has(x) && !A.has(x) && A.has(y)) || (U.has(y) && !A.has(y) && A.has(x)))) return true;
