@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '1.8';
+const KEY = 'neuroquiz_v1', VERSION = '1.9';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -208,8 +208,13 @@ function drawFig(c, reveal, zoom) {
     if (!(showAll || (reveal && mine))) d.style.display = 'none';
   });
   // 2. the structure to name keeps its colour with a red outline; every other named structure goes grey
-  const T = [];
+  let T = [];
   svg.querySelectorAll('[data-n]').forEach(el => { if (el.getAttribute('data-n') === c.a) T.push(el); });
+  // a disc names one level, but the two spine-root figures tag every disc with that name: keep only the level the label points to (both sides)
+  if (/\bdisc$/i.test(c.a) && T.length > 2) {
+    const C = T.map(el => centreOf(svg, el)), k = C.reduce((b, q, i) => Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(C[b].x - c.x, C[b].y - c.y) ? i : b, 0);
+    T = T.filter((el, i) => Math.abs(C[i].y - C[k].y) < 10);
+  }
   if (!showAll) svg.querySelectorAll('polygon, polyline, path, circle, ellipse, line, rect').forEach(el => {
     if (T.includes(el) || el.closest('clipPath')) return;            // everything coloured that is not the target turns grey
     const f = el.getAttribute('fill'), st = el.getAttribute('stroke');
@@ -217,15 +222,23 @@ function drawFig(c, reveal, zoom) {
     if (vivid(st) && !/^#(a89886|9e9488)$/i.test(st)) el.setAttribute('stroke', '#b8bfc4');
   });
   let ax = c.x, ay = c.y, small = true;
+  const OUT = [];
   if (T.length) {
     T.forEach(el => {
       const tag = el.tagName, under = el.cloneNode();
       under.removeAttribute('data-n');
-      if (tag === 'polygon') { el.setAttribute('stroke', '#e53935'); el.setAttribute('stroke-width', '4'); el.setAttribute('fill-opacity', '1'); }
+      if (tag === 'polygon') {                             // an area: it stays in its own layer (bringing it to the front hid whatever lies inside or on it,
+        el.setAttribute('fill-opacity', '1');               // e.g. the thecal sac inside the epidural space); a red outline is drawn over the whole figure instead
+        const o = el.cloneNode(); o.removeAttribute('data-n'); o.setAttribute('fill', 'none'); o.setAttribute('stroke', '#e53935'); o.setAttribute('stroke-width', '4');
+        o.setAttribute('pointer-events', 'none'); o.setAttribute('class', 'hlo');
+        const m = svg.getScreenCTM().inverse().multiply(el.getScreenCTM());
+        o.setAttribute('transform', `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`); OUT.push(o); return;
+      }
       else if (tag === 'circle') { under.setAttribute('r', +el.getAttribute('r') + 5); under.setAttribute('fill', '#e53935'); under.setAttribute('stroke', 'none'); el.parentNode.insertBefore(under, el); }
       else { under.setAttribute('stroke', '#e53935'); under.setAttribute('stroke-width', (+el.getAttribute('stroke-width') || 3) + 7); under.removeAttribute('stroke-dasharray'); el.parentNode.insertBefore(under, el); }
-      el.parentNode.appendChild(el);                       // bring to front
+      el.parentNode.appendChild(el);                       // lines and dots: bring to front (thin, they hide nothing)
     });
+    OUT.forEach(o => svg.appendChild(o));
     // centre: the copy nearest the label's anchor (the labelled side)
     let best = null;
     T.forEach(el => { const q = centreOf(svg, el), d = Math.hypot(q.x - c.x, q.y - c.y); if (!best || d < best.d) best = { ...q, d }; });
