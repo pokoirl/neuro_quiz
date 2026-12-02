@@ -1,11 +1,13 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '1.7';
+const KEY = 'neuroquiz_v1', VERSION = '1.8';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
 S.cards = S.cards || {}; S.goal = S.goal || 30; S.newDay = S.newDay || {}; S.hist = S.hist || {}; S.override = S.override || {};
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+// one-time repair (1.8): ease used to drop on every miss while a card was still being learnt; cards that never lapsed get their ease back
+if (!S.mig18) { for (const x of Object.values(S.cards)) if (!x.lapses && x.ease < 2.5) x.ease = 2.5; S.mig18 = 1; save(); }
 const $ = s => document.querySelector(s), app = $('#app');
 
 /* ---------------- answer checking ---------------- */
@@ -128,6 +130,9 @@ function offReason(d) {
 }
 const isOff = d => !!offReason(d);
 const nextWork = d => { let k = 0; while (isOff(d) && k++ < 30) d++; return d; };
+// n study days after d (weekends and holidays skipped), so the day after a weekend doesn't get the weekend's cards;
+// gaps of 3+ days get ±10% jitter so cards learnt the same day don't keep coming back together
+function plusStudy(d, n) { if (n >= 3) n = Math.max(1, Math.round(n * (0.9 + 0.2 * Math.random()))); let k = 0; while (k < n) { d++; if (!isOff(d)) k++; } return d; }
 const fmt = d => new Date(d * 864e5).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 function upcomingHolidays(n) {
   const out = [], d0 = today();
@@ -149,9 +154,10 @@ function grade(c, right) {
     x.ease = Math.min(3.0, x.ease + (x.failedToday === d ? 0 : 0.05));
   } else {
     if (!isNew && x.ivl >= 1) { x.lapses++; x.back = Math.max(3, Math.round(x.ivl * 0.2)); }
-    x.ease = Math.max(1.3, x.ease - 0.2); x.ivl = 0; x.failedToday = d;
+    if (x.ivl >= 3 && x.failedToday !== d) x.ease = Math.max(1.3, x.ease - 0.2);   // only a real lapse costs ease, once a day
+    x.ivl = 0; x.failedToday = d;
   }
-  x.due = x.ivl ? nextWork(d + x.ivl) : d;               // never due on a weekend or holiday
+  x.due = x.ivl ? plusStudy(d, x.ivl) : d;               // counted in study days: never due on a weekend or holiday
   const h = S.hist[d] = S.hist[d] || { r: 0, ok: 0 }; h.r++; if (right) h.ok++;
   save();
 }
