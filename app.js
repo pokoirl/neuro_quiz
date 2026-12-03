@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '1.9';
+const KEY = 'neuroquiz_v1', VERSION = '2.0';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -141,6 +141,8 @@ function upcomingHolidays(n) {
 }
 /* ---------------- scheduling (SM-2 style) ---------------- */
 const st = id => S.cards[id];
+// one-time repair (2.0): new cards missed then right on the same day were set to come back the next day; give them their 2 study days
+if (!S.mig20) { for (const x of Object.values(S.cards)) if (x.ivl === 1 && x.failedToday === x.seen && !x.back && !x.lapses) x.due = plusStudy(x.seen, 2); S.mig20 = 1; save(); }
 function grade(c, right) {
   const d = today(); let x = S.cards[c.id];
   const isNew = !x;
@@ -148,7 +150,7 @@ function grade(c, right) {
   x.n++;
   if (right) {
     if (isNew) x.ivl = 7;                                   // known on first sight: skip 1 and 3 days
-    else if (x.failedToday === d) x.ivl = 1;                // got it after missing it today: check again tomorrow
+    else if (x.failedToday === d) x.ivl = (x.seen === d && !x.back) ? 2 : 1;   // new card missed then right today: 2 study days (like Anki Again → Good); a lapse: tomorrow
     else if (x.back) { x.ivl = x.back; delete x.back; }     // passed the next-day check after a lapse: resume at a fifth of the old gap
     else x.ivl = x.ivl < 3 ? 3 : Math.round(x.ivl * x.ease);
     x.ease = Math.min(3.0, x.ease + (x.failedToday === d ? 0 : 0.05));
