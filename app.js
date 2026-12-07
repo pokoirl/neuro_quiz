@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '2.1';
+const KEY = 'neuroquiz_v1', VERSION = '2.2';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -31,14 +31,18 @@ const ABBR = { a: 'artery', art: 'artery', aa: 'arteries', v: 'v', pca: 'posteri
   mgn: 'medial geniculate nucleus', mgb: 'medial geniculate nucleus', sn: 'substantia nigra', stn: 'subthalamic nucleus', plic: 'posterior limb internal capsule',
   alic: 'anterior limb internal capsule', pprf: 'pprf', csf: 'csf', nts: 'solitary nucleus', cst: 'corticospinal tract', dcml: 'dorsal column medial lemniscus',
   sss: 'superior sagittal sinus', iss: 'inferior sagittal sinus', icv: 'internal cerebral vein', vog: 'great cerebral vein', ew: 'ew' };
-const ALT = [[/\bbasilar trunk\b/g, 'basilar artery'], [/\bspinothalamic( tract)?\b/g, 'anterolateral system'],
+const ALT = [[/\bfalx cerebri\b/g, 'falx'], [/\b(great |median )?longitudinal fissure\b/g, 'interhemispheric fissure'], [/\bdorsal column\b/g, 'dorsal columns'], [/\bbasilar trunk\b/g, 'basilar artery'], [/\bspinothalamic( tract)?\b/g, 'anterolateral system'],
   [/\b(great )?vein galen\b/g, 'great cerebral vein'], [/\bgalen vein\b/g, 'great cerebral vein'],
   [/\bnucleus solitarius\b/g, 'solitary nucleus'], [/\bnucleus tractus solitarius\b/g, 'solitary nucleus'],
   [/\bsylvian aqueduct\b/g, 'cerebral aqueduct'], [/\b(sylvian|lateral) fissure\b/g, 'sylvian sulcus'], [/\brolandic (sulcus|fissure)\b/g, 'sulcus rolando'], [/\bfissure rolando\b/g, 'sulcus rolando'], [/\baqueduct sylvius\b/g, 'cerebral aqueduct'],
   [/\bedinger westphal\b/g, 'ew'], [/\bpontine paramedian reticular formation\b/g, 'pprf'], [/\bparamedian pontine reticular formation\b/g, 'pprf'],
   [/\bcerebrospinal fluid\b/g, 'csf'], [/\bfourth ventricle\b/g, '4th ventricle'], [/\bthird ventricle\b/g, '3rd ventricle']];
+// a bracket that is simply another name for the structure counts as a full answer ("falx", "torcular", "restiform body"…);
+// brackets that only describe it ("roof", "cut", "body") do not
+const SYN = /^(falx|torcular|calvaria|trigone|interventricular|infundibulum|adenohypophysis|neurohypophysis|dorsal columns|restiform body|basis pontis|cerebral peduncle|crus|spinothalamic tract|spinothalamic|trigeminal lemniscus|forceps minor|forceps major|interthalamic adhesion|median aperture|coccygeal ligament|precentral gyrus|postcentral gyrus|pial plexus|posterior interposed|anterior interposed|medial striate|brachium conjunctivum|brachium pontis|lateral aperture|striate cortex|calcarine cortex)$/i;
 function alts(label) {
   const A = new Set([label]);
+  (label.match(/\(([^)]*)\)/g) || []).forEach(p => { p = p.slice(1, -1).trim(); if (SYN.test(p)) A.add(p); });
   const base = label.replace(/\s*\([^)]*\)/g, '').trim(); A.add(base);
   (label.match(/\(([^)]*)\)/g) || []).forEach(p => { p = p.slice(1, -1).trim(); if (/^[A-Z0-9][A-Z0-9 ]{1,9}$/.test(p) || /^CN [IVX]+$/.test(p)) A.add(p); });
   // "Lateral (Sylvian) sulcus" → "Sylvian sulcus": a bracket inside the label is another name for the word before it
@@ -210,6 +214,15 @@ function vivid(c) {                                // a saturated colour (struct
   const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16), mx = Math.max(r, g, b), mn = Math.min(r, g, b);
   return mx > 0 && ((mx - mn) / mx > 0.10 || mx < 200);      // any tint, or a dark fill (e.g. dark grey zones)
 }
+const WATER_NAME = /ventricle|aqueduct|cistern|\bCSF\b|subarachnoid|central canal|\batrium\b|(frontal|anterior|posterior|inferior|temporal|occipital) horn (of|→)|^(anterior|posterior|inferior) horn of the lateral|\brecess\b|foramen of (monro|magendie|luschka)|interventricular foramen/i;
+const WATER_NOT = /plexus|nucleus|wall|floor|roof|grey|gray|artery|vein|tapetum|calcar|hippocamp|internal surface|→ venous/i;
+const WATER_FILL = /^#(4fc3f7|81d4fa|b3e5fc|29b6f6|0288d1|0277bd)$/i, WATER = '#6fa8c9';
+function isWater(el, f) { const n = el.getAttribute('data-n') || ''; return (WATER_NAME.test(n) && !WATER_NOT.test(n)) || (WATER_FILL.test(f || '') && !WATER_NOT.test(n)); }
+function muted(c) {                               // the structure's own colour, toned down towards the grey of the page
+  if (c.length === 4) c = '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
+  const G = [228, 224, 218], t = 0.6, v = [1, 3, 5].map((i, j) => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - t) + G[j] * t));
+  return '#' + v.map(x => x.toString(16).padStart(2, '0')).join('');
+}
 function centreOf(svg, el) {                      // centre of an element in the figure's own coordinates (handles group shifts)
   const bb = el.getBBox(), p = svg.createSVGPoint(); p.x = bb.x + bb.width / 2; p.y = bb.y + bb.height / 2;
   const q = p.matrixTransform(svg.getScreenCTM().inverse().multiply(el.getScreenCTM())); return { x: q.x, y: q.y, w: bb.width, h: bb.height };
@@ -221,20 +234,20 @@ function drawFig(c, reveal, zoom) {
   // 1. labels and leader lines: hidden while asking; after the answer only the target's own label (or all, on request)
   svg.querySelectorAll('text[data-k]').forEach(t => {
     const mine = +t.dataset.k === c.k;
-    if (mine && reveal) { t.setAttribute('fill', reveal === 'ok' ? '#2e7d32' : '#c62828'); t.setAttribute('font-weight', '700'); }
+    if (mine && reveal && (showAll || !c.lead)) { t.setAttribute('fill', reveal === 'ok' ? '#2e7d32' : '#c62828'); t.setAttribute('font-weight', '700'); }
     else if (!showAll) t.style.display = 'none';
   });
   const near = (a, b) => Math.abs(a[0] - b[0]) < 1.5 && Math.abs(a[1] - b[1]) < 1.5;
   svg.querySelectorAll('polyline[stroke="#9aa5ab"]').forEach(l => {
     const p0 = l.getAttribute('points').trim().split(/\s+/)[0].split(',').map(Number);
     const mine = c.lead && near(p0, [c.x, c.y]);
-    if (!(showAll || (reveal && mine))) l.style.display = 'none';
+    if (!showAll) l.style.display = 'none';
   });
   svg.querySelectorAll('circle[r="2.6"][fill="#37474f"]').forEach(d => {
     const mine = c.lead && near([+d.getAttribute('cx'), +d.getAttribute('cy')], [c.x, c.y]);
-    if (!(showAll || (reveal && mine))) d.style.display = 'none';
+    if (!showAll) d.style.display = 'none';
   });
-  // 2. the structure to name keeps its colour with a red outline; every other named structure goes grey
+  // 2. the structure to name keeps its colour with a red outline; the other named areas are toned down (CSF in blue), lines and dots go grey
   let T = [];
   svg.querySelectorAll('[data-n]').forEach(el => { if (el.getAttribute('data-n') === c.a) T.push(el); });
   // a disc names one level, but the two spine-root figures tag every disc with that name: keep only the level the label points to (both sides)
@@ -245,7 +258,12 @@ function drawFig(c, reveal, zoom) {
   if (!showAll) svg.querySelectorAll('polygon, polyline, path, circle, ellipse, line, rect').forEach(el => {
     if (T.includes(el) || el.closest('clipPath')) return;            // everything coloured that is not the target turns grey
     const f = el.getAttribute('fill'), st = el.getAttribute('stroke');
-    if (vivid(f)) { el.setAttribute('fill', el.tagName === 'polygon' ? '#e4e0da' : '#b8bfc4'); if (el.tagName === 'polygon') { el.setAttribute('stroke', '#d3ccc3'); el.setAttribute('stroke-width', '1'); } }
+    const named = el.hasAttribute('data-n');
+    if (el.tagName === 'polygon' && named && isWater(el, f)) { el.setAttribute('fill', WATER); el.setAttribute('fill-opacity', '1'); el.setAttribute('stroke', '#ffffff'); el.setAttribute('stroke-width', '1.5'); }   // CSF reads as water on every card
+    else if (vivid(f)) {
+      if (el.tagName === 'polygon' && named) { el.setAttribute('fill', muted(f)); el.setAttribute('stroke', '#ffffff'); el.setAttribute('stroke-width', '1.5'); }   // neighbours keep a toned-down colour, so the anatomy stays readable
+      else { el.setAttribute('fill', el.tagName === 'polygon' ? '#e4e0da' : '#b8bfc4'); if (el.tagName === 'polygon') { el.setAttribute('stroke', '#d3ccc3'); el.setAttribute('stroke-width', '1'); } }
+    }
     if (vivid(st) && !/^#(a89886|9e9488)$/i.test(st)) el.setAttribute('stroke', '#b8bfc4');
   });
   let ax = c.x, ay = c.y, small = true;
