@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '2.0';
+const KEY = 'neuroquiz_v1', VERSION = '2.1';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -139,6 +139,30 @@ function upcomingHolidays(n) {
   for (let d = d0 + 1; out.length < n && d < d0 + 400; d++) { const dt = new Date(d * 864e5), wd = dt.getUTCDay(); const h = holidaysOf(dt.getUTCFullYear())[d]; if (h && wd !== 0 && wd !== 6) out.push(`${fmt(d)} — ${h}`); }
   return out;
 }
+/* A day switched off (or back on) is removed from (or put back into) the count: every card due on or after it slides one
+   study day, so the day before is followed directly by the next study day and the gaps between reviews stay the same.
+   Cards answered on or after that day (x.last) were already scheduled with the right calendar and are left alone. */
+function slideLater(k, only) { for (const x of Object.values(S.cards)) if (x.due >= k && !(x.last >= k) && (!only || only(x))) { let d = x.due; do d++; while (isOff(d)); x.due = d; } }
+function slideEarlier(k) { for (const x of Object.values(S.cards)) if (x.due > k && !(x.last >= k)) { let d = x.due; do d--; while (isOff(d)); x.due = d; } }
+function baseOff(d) { const o = S.override[d]; delete S.override[d]; const r = isOff(d); if (o !== undefined) S.override[d] = o; return r; }   // what the calendar says without your own mark
+function makeOff(d) { if (isOff(d)) return; if (baseOff(d)) delete S.override[d]; else S.override[d] = true; slideLater(d); save(); }
+function makeWork(d) { if (!isOff(d)) return; if (baseOff(d)) S.override[d] = false; else delete S.override[d]; slideEarlier(d); save(); }
+// one-time repair (2.1): Friday 4 Dec 2026 was a day off (marked with the old button, or simply missed) — remove it from the count; and a "day off" marked today
+// with the old button (which moved no card) now slides the schedule too
+if (!S.mig21) {
+  const F = Math.round(Date.UTC(2026, 11, 4) / 864e5), t0 = today(), did = d => !!(S.hist[d] && S.hist[d].r);
+  if (Object.keys(S.cards).length && t0 >= F) {
+    // older saves don't record when each card was last answered: if some were answered since, only move the pile still waiting
+    const since = Object.keys(S.hist).some(d => +d > F && did(d));
+    const marked = t0 > F && S.override[t0] === true && !baseOff(t0);   // today marked off with the old button
+    if (marked) delete S.override[t0];                                  // (put aside so Friday's slide sees today as a study day)
+    // Friday either was never marked, or was marked off with the old button, which moved no card: slide the schedule in both cases
+    if ((S.override[F] === true || !isOff(F)) && !did(F)) { S.override[F] = true; slideLater(F, since ? (x => x.due <= t0) : null); }
+    if (marked) { S.override[t0] = true; slideLater(t0, did(t0) ? (x => x.due <= t0) : null); }
+    else if (S.override[t0] === false && !baseOff(t0)) delete S.override[t0];
+  }
+  S.mig21 = 1; save();
+}
 /* ---------------- scheduling (SM-2 style) ---------------- */
 const st = id => S.cards[id];
 // one-time repair (2.0): new cards missed then right on the same day were set to come back the next day; give them their 2 study days
@@ -159,6 +183,7 @@ function grade(c, right) {
     if (x.ivl >= 3 && x.failedToday !== d) x.ease = Math.max(1.3, x.ease - 0.2);   // only a real lapse costs ease, once a day
     x.ivl = 0; x.failedToday = d;
   }
+  x.last = d;
   x.due = x.ivl ? plusStudy(d, x.ivl) : d;               // counted in study days: never due on a weekend or holiday
   const h = S.hist[d] = S.hist[d] || { r: 0, ok: 0 }; h.r++; if (right) h.ok++;
   save();
@@ -289,7 +314,7 @@ function home() {
     <div class="stat"><div class="big">${nl}</div><small>new today</small></div>
     <div class="stat"><div class="big">${h.r}</div><small>answered today</small></div></div>
     <button class="btn" id="go" ${due + nl ? '' : 'disabled'}>${off ? 'Day off — ' + off : due + nl ? 'Start session' : 'All done for today'}</button>
-    <button class="btn alt" id="ovd" style="font-size:14px;padding:10px">${off ? 'Moon sighting moved it? Make today a working day' : 'Make today a day off (holiday moved)'}</button></div>
+    <button class="btn alt" id="ovd" style="font-size:14px;padding:10px">${off ? 'Study today after all — make today a working day' : `Make today a day off<br><small style="font-weight:400">${dueCards().length} reviews move to ${fmt(nextWork(today() + 1))} · everything after slides one study day</small>`}</button></div>
   <div class="card"><b>Next holidays</b> <span class="muted">— weekends are always off; religious dates are expected dates</span>
     <div class="muted" style="margin-top:6px;line-height:1.6">${upcomingHolidays(4).join('<br>')}</div></div>
   <div class="card"><b>Tiers</b> <span class="muted">— a tier opens once every card of the tier before has been seen</span>
@@ -303,7 +328,11 @@ function home() {
     <button class="btn alt" id="rst" style="margin-top:14px;color:#c62828">Reset all progress</button>
     <div class="muted" style="margin-top:8px">${CARDS.length} cards · ${FIGS.length} figures · v${VERSION}</div></div>`;
   $('#go').onclick = start;
-  $('#ovd').onclick = () => { const d = today(); S.override[d] = !off; save(); home(); };
+  $('#ovd').onclick = e => { const d = today(), b = e.currentTarget;
+    if (off) makeWork(d);
+    else if (!b.dataset.sure) { b.dataset.sure = 1; b.style.background = '#fff3e0'; b.innerHTML = 'Tap again to confirm the day off'; return; }
+    else makeOff(d);
+    home(); };
   app.querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.goal = +b.dataset.g; save(); home(); });
   $('#exp').onclick = () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' }));
