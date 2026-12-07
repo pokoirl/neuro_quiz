@@ -51,33 +51,75 @@ input#ans:focus{outline:none;border-color:#00897b}
 <main id="app"></main>
 <script src="data.js"></script>
 <script src="app.js"></script>
-<script>if ('serviceWorker' in navigator) {
-  // when a new version takes over, reload once so it shows straight away
-  const had = !!navigator.serviceWorker.controller; let done = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; location.reload(); } });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
-  // ask the phone never to delete the offline copy (14 MB of figures) when storage runs low
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-}
-// offline badge: green only when every file the app needs is saved on the phone
+<script>
+// ---- offline copy: the page itself checks that every file is saved on the phone, saves what is missing, and says what is wrong
 (() => {
-  const b = document.createElement('span'); b.id = 'offb';
-  b.style.cssText = 'font-size:12px;padding:2px 8px;border-radius:10px;margin-left:8px;white-space:nowrap;background:#eee;color:#555';
+  const CACHE = 'neuroquiz-2.2', NEED = ['./', 'index.html', 'app.js', 'data.js'], NAME = { './': 'page', 'index.html': 'page', 'app.js': 'app', 'data.js': 'figures' };
+  const SW = 'serviceWorker' in navigator && 'caches' in window;
+  const b = document.createElement('button'); b.id = 'offb';
+  b.style.cssText = 'font-size:12px;padding:3px 9px;border-radius:10px;white-space:nowrap;background:#eee;color:#555;border:0';
   b.textContent = '…'; document.getElementById('htitle').after(b);
-  const set = ok => { b.textContent = ok ? '✈️ Offline OK' : '⚠️ Not offline yet'; b.style.background = ok ? '#e3f4e8' : '#fdecea'; b.style.color = ok ? '#1e6b3a' : '#a12a1f'; };
+  const paint = (txt, tone) => { b.textContent = txt; b.style.background = tone === 'ok' ? '#e3f4e8' : tone === 'busy' ? '#e3f0fb' : '#fdecea'; b.style.color = tone === 'ok' ? '#1e6b3a' : tone === 'busy' ? '#1a4f86' : '#a12a1f'; };
+  let busy = false, why = '', last = {};
+  const missing = async () => { const c = await caches.open(CACHE); const out = []; for (const f of NEED) if (!(await c.match(f))) out.push(f); return out; };
+  // status: what is saved, and whether the offline worker is in charge of this page
   const check = async () => {
+    if (busy) return;
+    if (!SW) return paint('⚠️ Offline not supported here', 'bad');
     try {
-      if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return set(false);
-      for (const k of await caches.keys()) {
-        if (!k.startsWith('neuroquiz-')) continue;
-        const c = await caches.open(k), need = ['./', 'index.html', 'app.js', 'data.js'];
-        if ((await Promise.all(need.map(f => c.match(f)))).every(Boolean)) return set(true);
-      }
-      set(false);
-    } catch (e) { set(false); }
+      const miss = await missing(), ctrl = !!navigator.serviceWorker.controller;
+      last = { miss, ctrl };
+      if (!miss.length && ctrl) return paint('✈️ Offline OK', 'ok');
+      paint('⚠️ Not offline yet: ' + (miss.length ? [...new Set(miss.map(f => NAME[f]))].join(', ') : 'restart needed') + (why ? ' · ' + why : ''), 'bad');
+    } catch (e) { paint('⚠️ Not offline yet', 'bad'); }
   };
-  check(); setTimeout(check, 3000); setInterval(check, 15000);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', () => setTimeout(check, 1000));
+  // the figures (14 MB): downloaded by the page, with the amount shown, then saved — the page stays open, so the download is not cut short
+  const saveBig = async c => {
+    const r = await fetch('data.js', { cache: 'force-cache' }); if (!r.ok || !r.body) throw new Error('site');
+    const rd = r.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; paint('⬇️ Saving figures… ' + (n / 1048576).toFixed(0) + ' MB', 'busy'); }
+    if (n < 1e6) throw new Error('site');
+    await c.put('data.js', new Response(new Blob(parts, { type: 'application/javascript' }), { headers: { 'Content-Type': 'application/javascript' } }));
+  };
+  const fix = async () => {
+    if (busy || !SW) return; busy = true; why = '';
+    try {
+      paint('⬇️ Saving for offline…', 'busy');
+      let reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      reg = await navigator.serviceWorker.ready;
+      // a new version being installed saves the files itself: wait for it instead of downloading twice
+      const w = reg.installing; if (w) await new Promise(res => { const t = setTimeout(res, 120000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); res(); } }); });
+      const c = await caches.open(CACHE);
+      for (const f of await missing()) {
+        if (f === 'data.js') await saveBig(c);
+        else { const r = await fetch(f, { cache: 'no-cache' }); const js = /javascript/.test(r.headers.get('Content-Type') || '');
+          if (!r.ok || js !== f.endsWith('.js')) throw new Error('site');      // never save a stand-in page in place of the app's code
+          await c.put(f, r); }
+      }
+      // files saved but the worker is not in charge of this page (it was opened before the worker was ready): one reload hands it over
+      if (!navigator.serviceWorker.controller && !sessionStorage.getItem('nq_rl')) { sessionStorage.setItem('nq_rl', '1'); location.reload(); return; }
+    } catch (e) { why = navigator.onLine === false ? 'no signal' : (e && e.name === 'QuotaExceededError') ? 'phone storage full' : 'download failed — tap to retry'; }
+    busy = false; check();
+  };
+  // tap the badge: retry, and show exactly what is saved (useful to screenshot)
+  b.onclick = async () => {
+    await check(); const m = (last.miss || []), ok = f => m.includes(f) ? '✗' : '✓';
+    let d = document.getElementById('offd'); if (!d) { d = document.createElement('div'); d.id = 'offd'; d.style.cssText = 'background:#263238;color:#cfd8dc;font-size:12px;padding:6px 14px'; document.querySelector('header').after(d); }
+    d.textContent = `Offline copy 2.2 — page ${ok('index.html')} · app ${ok('app.js')} · figures ${ok('data.js')} · worker ${last.ctrl ? '✓' : '✗'}` + (why ? ' · ' + why : '');
+    clearTimeout(d._t); d._t = setTimeout(() => d.remove(), 8000);
+    if (m.length || !last.ctrl) fix();
+  };
+  if (SW) {
+    // when a new version takes over, reload once so it shows straight away
+    const had = !!navigator.serviceWorker.controller; let done = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; location.reload(); } else setTimeout(check, 500); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    // ask the phone never to delete the offline copy (14 MB of figures) when storage runs low
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }
+  check().then(() => { if (SW && (last.miss && last.miss.length || !last.ctrl)) setTimeout(fix, 1500); });
+  setInterval(check, 15000);
 })();</script>
 </body>
 </html>
