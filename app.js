@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '2.4';
+const KEY = 'neuroquiz_v1', VERSION = '2.5';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -171,16 +171,19 @@ if (!S.mig21) {
 const st = id => S.cards[id];
 // one-time repair (2.0): new cards missed then right on the same day were set to come back the next day; give them their 2 study days
 if (!S.mig20) { for (const x of Object.values(S.cards)) if (x.ivl === 1 && x.failedToday === x.seen && !x.back && !x.lapses) x.due = plusStudy(x.seen, 2); S.mig20 = 1; save(); }
+const EASY = 1.3;   // Anki's default Easy bonus
+// one-time repair (2.5): cards whose current gap came from a right review get the Easy-style gap, counted from the last answer (never earlier than before)
+if (!S.mig25) { for (const x of Object.values(S.cards)) if (x.ivl > 7 && !x.back && x.last != null) { x.ivl = Math.round(x.ivl * EASY); let d = x.last, k = 0; while (k < x.ivl) { d++; if (!isOff(d)) k++; } if (d > x.due) x.due = d; } S.mig25 = 1; save(); }
 function grade(c, right) {
   const d = today(); let x = S.cards[c.id];
   const isNew = !x;
   if (!x) { x = S.cards[c.id] = { ivl: 0, ease: 2.5, due: d, seen: d, n: 0, lapses: 0 }; S.newDay[d] = (S.newDay[d] || 0) + 1; }
   x.n++;
   if (right) {
-    if (isNew) x.ivl = 7;                                   // known on first sight: skip 1 and 3 days
+    if (isNew) x.ivl = 6;                                   // known on first sight: the Easy gap (~6 study days ≈ 8 calendar days)
     else if (x.failedToday === d) x.ivl = (x.seen === d && !x.back) ? 2 : 1;   // new card missed then right today: 2 study days (like Anki Again → Good); a lapse: tomorrow
     else if (x.back) { x.ivl = x.back; delete x.back; }     // passed the next-day check after a lapse: resume at a fifth of the old gap
-    else x.ivl = x.ivl < 3 ? 3 : Math.round(x.ivl * x.ease);
+    else x.ivl = x.ivl < 3 ? 3 : Math.round(x.ivl * x.ease * EASY);   // 2.5: right answers grow like Anki's Easy (ease × 1.3)
     x.ease = Math.min(3.0, x.ease + (x.failedToday === d ? 0 : 0.05));
   } else {
     if (!isNew && x.ivl >= 1) { x.lapses++; x.back = Math.max(3, Math.round(x.ivl * 0.2)); }
@@ -220,7 +223,7 @@ const Rof = (t, s) => Math.pow(1 + (19 / 81) * Math.max(0, t) / s, -0.5); // FSR
 const toCal = n => n * 7 / 5;                                           // study days → calendar days
 const relearning = x => !x.ivl || !!x.back;                             // missed and not yet through the next-day check
 function stab(x) { return relearning(x) ? 1 : Math.max(1, toCal(x.ivl)); }
-function nextStab(x) { const n = x.back || (x.ivl < 3 ? 3 : Math.round(x.ivl * x.ease)); return Math.max(1, toCal(n)); }   // the next rung if answered right today (same rule as grade())
+function nextStab(x) { const n = x.back || (x.ivl < 3 ? 3 : Math.round(x.ivl * x.ease * EASY)); return Math.max(1, toCal(n)); }   // the next rung if answered right today (same rule as grade())
 const lastSeen = x => x.last != null ? x.last : x.due - Math.round(stab(x));   // older saves don't record the last answer
 function vacValue(x) {
   const T = today(), tn = T - lastSeen(x), tr = Math.max(1, retDay() - T), s = stab(x);
