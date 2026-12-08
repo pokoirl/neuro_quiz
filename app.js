@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '2.6';
+const KEY = 'neuroquiz_v1', VERSION = '2.7';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -31,7 +31,7 @@ const ABBR = { a: 'artery', art: 'artery', aa: 'arteries', v: 'v', pca: 'posteri
   mgn: 'medial geniculate nucleus', mgb: 'medial geniculate nucleus', sn: 'substantia nigra', stn: 'subthalamic nucleus', plic: 'posterior limb internal capsule',
   alic: 'anterior limb internal capsule', pprf: 'pprf', csf: 'csf', nts: 'solitary nucleus', cst: 'corticospinal tract', dcml: 'dorsal column medial lemniscus',
   sss: 'superior sagittal sinus', iss: 'inferior sagittal sinus', icv: 'internal cerebral vein', vog: 'great cerebral vein', ew: 'ew' };
-const ALT = [[/\bfalx cerebri\b/g, 'falx'], [/\b(great |median )?longitudinal fissure\b/g, 'interhemispheric fissure'], [/\bdorsal column\b/g, 'dorsal columns'], [/\bbasilar trunk\b/g, 'basilar artery'], [/\bspinothalamic( tract)?\b/g, 'anterolateral system'],
+const ALT = [[/\binsular (cortex|lobe)\b/g, 'insula'], [/\binsula cortex\b/g, 'insula'], [/\bfalx cerebri\b/g, 'falx'], [/\b(great |median )?longitudinal fissure\b/g, 'interhemispheric fissure'], [/\bdorsal column\b/g, 'dorsal columns'], [/\bbasilar trunk\b/g, 'basilar artery'], [/\bspinothalamic( tract)?\b/g, 'anterolateral system'],
   [/\b(great )?vein galen\b/g, 'great cerebral vein'], [/\bgalen vein\b/g, 'great cerebral vein'],
   [/\bnucleus solitarius\b/g, 'solitary nucleus'], [/\bnucleus tractus solitarius\b/g, 'solitary nucleus'],
   [/\bsylvian aqueduct\b/g, 'cerebral aqueduct'], [/\b(sylvian|lateral) fissure\b/g, 'sylvian sulcus'], [/\brolandic (sulcus|fissure)\b/g, 'sulcus rolando'], [/\bfissure rolando\b/g, 'sulcus rolando'], [/\baqueduct sylvius\b/g, 'cerebral aqueduct'],

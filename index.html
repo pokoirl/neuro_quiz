@@ -49,12 +49,12 @@ input#ans:focus{outline:none;border-color:#00897b}
 <body>
 <header><h1 id="htitle">Neuro Quiz</h1><span class="prog" id="hprog"></span><button id="hbtn" hidden>✕</button></header>
 <main id="app"></main>
-<script src="figures-23.js"></script>
+<script src="figures-26.js"></script>
 <script src="app.js"></script>
 <script>
 // ---- offline copy: the page itself checks that every file is saved on the phone, saves what is missing, and says what is wrong
 (() => {
-  const CACHE = 'neuroquiz-2.6', NEED = ['./', 'index.html', 'app.js', 'figures-23.js'], NAME = { './': 'page', 'index.html': 'page', 'app.js': 'app', 'figures-23.js': 'figures' };
+  const CACHE = 'neuroquiz-2.7', NEED = ['./', 'index.html', 'app.js', 'figures-26.js'], NAME = { './': 'page', 'index.html': 'page', 'app.js': 'app', 'figures-26.js': 'figures' };
   const SW = 'serviceWorker' in navigator && 'caches' in window;
   const b = document.createElement('button'); b.id = 'offb';
   b.style.cssText = 'font-size:12px;padding:3px 9px;border-radius:10px;white-space:nowrap;background:#eee;color:#555;border:0';
@@ -75,11 +75,11 @@ input#ans:focus{outline:none;border-color:#00897b}
   };
   // the figures (14 MB): downloaded by the page, with the amount shown, then saved — the page stays open, so the download is not cut short
   const saveBig = async c => {
-    const r = await fetch('figures-23.js', { cache: 'force-cache' }); if (!r.ok || !r.body) throw new Error('site');
+    const r = await fetch('figures-26.js', { cache: 'force-cache' }); if (!r.ok || !r.body) throw new Error('site');
     const rd = r.body.getReader(), parts = []; let n = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; paint('⬇️ Saving figures… ' + (n / 1048576).toFixed(0) + ' MB', 'busy'); }
     if (n < 1e6) throw new Error('site');
-    await c.put('figures-23.js', new Response(new Blob(parts, { type: 'application/javascript' }), { headers: { 'Content-Type': 'application/javascript' } }));
+    await c.put('figures-26.js', new Response(new Blob(parts, { type: 'application/javascript' }), { headers: { 'Content-Type': 'application/javascript' } }));
   };
   const fix = async () => {
     if (busy || !SW) return; busy = true; why = '';
@@ -92,7 +92,7 @@ input#ans:focus{outline:none;border-color:#00897b}
       const w = reg.installing; if (w) await new Promise(res => { const t = setTimeout(res, 120000); w.addEventListener('statechange', () => { if (w.state !== 'installing') { clearTimeout(t); res(); } }); });
       const c = await caches.open(CACHE);
       for (const f of await missing()) {
-        if (f === 'figures-23.js') await saveBig(c);
+        if (f === 'figures-26.js') await saveBig(c);
         else { const r = await fetch(f, { cache: 'no-cache' }); const js = /javascript/.test(r.headers.get('Content-Type') || '');
           if (!r.ok || js !== f.endsWith('.js')) throw new Error('site');      // never save a stand-in page in place of the app's code
           await c.put(f, r); }
@@ -106,7 +106,7 @@ input#ans:focus{outline:none;border-color:#00897b}
   b.onclick = async () => {
     await check(); const m = (last.miss || []), ok = f => m.includes(f) ? '✗' : '✓';
     let d = document.getElementById('offd'); if (!d) { d = document.createElement('div'); d.id = 'offd'; d.style.cssText = 'background:#263238;color:#cfd8dc;font-size:12px;padding:6px 14px'; document.querySelector('header').after(d); }
-    d.textContent = `Offline copy 2.6 — page ${ok('index.html')} · app ${ok('app.js')} · figures ${ok('figures-23.js')} · worker ${last.ctrl ? '✓' : '✗'}` + (why ? ' · ' + why : '');
+    d.textContent = `Offline copy 2.7 — page ${ok('index.html')} · app ${ok('app.js')} · figures ${ok('figures-26.js')} · worker ${last.ctrl ? '✓' : '✗'}` + (why ? ' · ' + why : '');
     clearTimeout(d._t); d._t = setTimeout(() => d.remove(), 8000);
     if (m.length || !last.ctrl) fix();
   };
