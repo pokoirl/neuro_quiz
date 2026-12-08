@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '2.5';
+const KEY = 'neuroquiz_v1', VERSION = '2.6';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -194,6 +194,18 @@ function grade(c, right) {
   x.due = x.ivl ? plusStudy(d, x.ivl) : d;               // counted in study days: never due on a weekend or holiday
   const h = S.hist[d] = S.hist[d] || { r: 0, ok: 0 }; h.r++; if (right) h.ok++;
   save();
+}
+// when each tier will be fully introduced at the current pace, and how many cards are "known" (gap of 15+ study days)
+function tierForecast() {
+  const left = { 1: 0, 2: 0, 3: 0 }, known = { 1: 0, 2: 0, 3: 0 }, done = {};
+  for (const c of CARDS) { const x = st(c.id); if (!x) left[c.t]++; else if (x.ivl >= 15 && !x.back) known[c.t]++; }
+  let d = today(), cap = isOff(d) || vacDay(d) ? 0 : Math.max(0, S.goal - (S.newDay[d] || 0));
+  for (const t of [1, 2, 3]) {
+    let n = left[t], guard = 0;
+    while (n > 0 && guard++ < 4000) { if (cap <= 0) { d++; cap = isOff(d) || vacDay(d) ? 0 : S.goal; continue; } const k = Math.min(cap, n); n -= k; cap -= k; }
+    done[t] = d;
+  }
+  return { known, done };
 }
 function tierStats() {
   const T = { 1: { n: 0, seen: 0 }, 2: { n: 0, seen: 0 }, 3: { n: 0, seen: 0 } };
@@ -396,8 +408,10 @@ function home() {
   <div class="card"><b>Next holidays</b> <span class="muted">— weekends are always off; religious dates are expected dates</span>
     <div class="muted" style="margin-top:6px;line-height:1.6">${upcomingHolidays(4).join('<br>')}</div></div>
   <div class="card"><b>Tiers</b> <span class="muted">— a tier opens once every card of the tier before has been seen</span>
-    ${[1, 2, 3].map(t => `<div style="margin-top:10px">Tier ${t} ${t > open ? '🔒' : ''} <span class="muted">${T[t].seen} / ${T[t].n} seen</span>
-      <div class="bar"><i style="width:${100 * T[t].seen / T[t].n}%"></i></div></div>`).join('')}</div>
+    ${(() => { const F = tierForecast(); return [1, 2, 3].map(t => `<div style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span><b>Tier ${t}</b> ${t > open ? '🔒' : ''}</span><span class="muted">${T[t].seen} / ${T[t].n} seen · ${F.known[t]} known</span></div>
+      <div class="bar" style="position:relative"><i style="width:${100 * T[t].seen / T[t].n}%;background:#b2dfdb"></i><i style="position:absolute;left:0;top:0;width:${100 * F.known[t] / T[t].n}%"></i></div>
+      <div class="muted">${T[t].seen === T[t].n ? 'All cards seen ✓' : `At ${S.goal} new a study day: all seen around <b>${fmt(F.done[t])}</b>`}</div></div>`).join('') })()}
+    <div class="muted" style="margin-top:8px">Dark = known (next review 3+ weeks away) · light = seen. Dates skip weekends, holidays, days off and vacation.</div></div>
   <div class="card"><b>New cards per day</b><div class="seg">${[15, 30, 40, 50].map(g => `<button data-g="${g}" class="${S.goal === g ? 'on' : ''}">${g}</button>`).join('')}</div>
     <div class="muted" style="margin-top:6px">Each session = today's new cards + every review that is due.</div>
     <details style="margin-top:14px"><summary style="font-weight:700">🏖 Vacation mode${S.vac ? (S.vac.ramped ? ' · back, spreading the pile' : ` · ${fmt(S.vac.start)} → ${fmt(S.vac.end)}`) : ''}</summary>

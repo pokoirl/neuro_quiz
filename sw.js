@@ -1,7 +1,7 @@
 // Offline cache. With signal: the app's code and page come fresh from the site (latest version at once);
 // without signal: everything comes from the copy on the phone.
 // figures-23.js (14 MB figures) is kept from the previous copy when there is one; if it is missing, the next opening with signal saves it.
-const CACHE = 'neuroquiz-2.5';
+const CACHE = 'neuroquiz-2.6';
 const SMALL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const BIG = 'figures-23.js';
 const get = f => fetch(new Request(f, { cache: 'reload' })).then(r => { if (!r.ok) throw new Error(f); return r; });
