@@ -1,6 +1,6 @@
 /* Neuro Quiz — spaced repetition on the schematic book. Typed answers only.
    Progress is stored on this phone under its own key (does not touch the vessel quiz). */
-const KEY = 'neuroquiz_v1', VERSION = '2.7';
+const KEY = 'neuroquiz_v1', VERSION = '2.8';
 const DAY0 = 4;                                    // the day starts at 04:00
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4 - DAY0 * 36e5) / 864e5);
 const S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch (e) { return {} } })();
@@ -16,7 +16,7 @@ function norm(s) {
   s = s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   s = s.replace(/[→–—\-\/,:;.()'’"|+]/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/\bfibers\b/g, 'fibres').replace(/\bfiber\b/g, 'fibre').replace(/\bgray\b/g, 'grey').replace(/\bcenter\b/g, 'centre')
-       .replace(/\bnuclei\b/g, 'nucleus').replace(/\bnu\b/g, 'nucleus').replace(/\bthe\b/g, '').replace(/\bcn (\d{1,2})\b/g, (m, d) => 'cn ' + (ROMAN[+d] || d))
+       .replace(/\bnuclei\b/g, 'nucleus').replace(/\bventricles\b/g, 'ventricle').replace(/\bhorns\b/g, 'horn').replace(/\btrigone\b/g, 'atrium').replace(/\bnu\b/g, 'nucleus').replace(/\bthe\b/g, '').replace(/\bcn (\d{1,2})\b/g, (m, d) => 'cn ' + (ROMAN[+d] || d))
        .replace(/\bcranial nerve\b/g, 'cn').replace(/\bof\b/g, ' ');
   s = s.split(/\s+/).map(w => ABBR[w] || w).join(' ');       // abbreviations → full words (on both the answer and what you type)
   for (const [re, to] of ALT) s = s.replace(re, to);         // other wordings of the same structure
@@ -83,23 +83,33 @@ const OPP = [['anterior', 'posterior'], ['superior', 'inferior'], ['medial', 'la
   ['anteromedial', 'posteromedial'], ['ventromedial', 'ventrolateral'], ['dorsomedial', 'dorsolateral'], ['posterolateral', 'posteromedial'],
   ['anterolateral', 'anteromedial'], ['crossed', 'uncrossed'], ['ipsilateral', 'contralateral'], ['sensory', 'motor'], ['upper', 'lower'],
   ['greater', 'lesser'], ['major', 'minor'], ['deep', 'superficial'], ['anterior', 'inferior'], ['posterior', 'superior'], ['inferior', 'posterior'], ['superior', 'anterior'],
-  ['lateral', 'ventral'], ['medial', 'dorsal'], ['central', 'lateral']];
+  ['lateral', 'ventral'], ['medial', 'dorsal'], ['central', 'lateral'], ['frontal', 'occipital'], ['frontal', 'temporal'], ['occipital', 'temporal']];
+/* Horns: the ventricle's frontal/occipital/temporal horns are also called anterior/posterior/inferior; the cord's anterior/posterior
+   horns are also called ventral/dorsal. Which pair applies depends on the card, so the swap is made per card, on both sides.
+   In ventricle cards "lateral" can be left out once a part is named ("atrium ventricle", "body of the ventricle"). */
+const VENT = /ventricle|atrium|trigone|(frontal|occipital|temporal)\b[^,:]*horn/i;
+function hornCtx(label) {
+  if (VENT.test(label)) return s => { s = s.replace(/\banterior horn\b/g, 'frontal horn').replace(/\bposterior horn\b/g, 'occipital horn').replace(/\binferior horn\b/g, 'temporal horn');
+    const d = s.replace(/\blateral ventricle\b/g, 'ventricle').replace(/\s+/g, ' ').trim(); return d === 'ventricle' ? s : d; };
+  if (/\bhorn\b/i.test(label)) return s => s.replace(/\bventral horn\b/g, 'anterior horn').replace(/\bdorsal horn\b/g, 'posterior horn');
+  return s => s;
+}
 function clash(u, a) {
   const U = new Set(u.split(' ')), A = new Set(a.split(' '));
   if (OPP.some(([x, y]) => (U.has(x) && !A.has(x) && A.has(y)) || (U.has(y) && !A.has(y) && A.has(x)))) return true;
   return [...U].some(w => /\d/.test(w) && !A.has(w));
 }
 function check(input, label) {
-  const u = norm(input); if (!u) return 'bad';
+  const H = hornCtx(label), u = H(norm(input)); if (!u) return 'bad';
   let best = 0;
-  for (const a of alts(label)) {
+  for (const a of alts(label).map(H)) {
     if (clash(u, a)) continue;
     if (u === a) return 'ok';
     if (a.length <= 4 || u.length <= 3) continue;            // abbreviations must be exact
     best = Math.max(best, sim(u, a), sim(sorted(u), sorted(a)));
   }
   if (best >= 0.88) return 'ok';
-  for (const a of softAlts(label)) if (!clash(u, a) && sim(u, a) >= 0.85) return 'almost';
+  for (const a of softAlts(label).map(H)) if (!clash(u, a) && sim(u, a) >= 0.85) return 'almost';
   return best >= 0.70 ? 'almost' : 'bad';
 }
 
