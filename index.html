@@ -54,7 +54,7 @@ input#ans:focus{outline:none;border-color:#00897b}
 <script>
 // ---- offline copy: the page itself checks that every file is saved on the phone, saves what is missing, and says what is wrong
 (() => {
-  const CACHE = 'neuroquiz-2.8', NEED = ['./', 'index.html', 'app.js', 'figures-26.js'], NAME = { './': 'page', 'index.html': 'page', 'app.js': 'app', 'figures-26.js': 'figures' };
+  const CACHE = 'neuroquiz-2.7.1', NEED = ['./', 'index.html', 'app.js', 'figures-26.js'], NAME = { './': 'page', 'index.html': 'page', 'app.js': 'app', 'figures-26.js': 'figures' };
   const SW = 'serviceWorker' in navigator && 'caches' in window;
   const b = document.createElement('button'); b.id = 'offb';
   b.style.cssText = 'font-size:12px;padding:3px 9px;border-radius:10px;white-space:nowrap;background:#eee;color:#555;border:0';
@@ -106,7 +106,7 @@ input#ans:focus{outline:none;border-color:#00897b}
   b.onclick = async () => {
     await check(); const m = (last.miss || []), ok = f => m.includes(f) ? '✗' : '✓';
     let d = document.getElementById('offd'); if (!d) { d = document.createElement('div'); d.id = 'offd'; d.style.cssText = 'background:#263238;color:#cfd8dc;font-size:12px;padding:6px 14px'; document.querySelector('header').after(d); }
-    d.textContent = `Offline copy 2.8 — page ${ok('index.html')} · app ${ok('app.js')} · figures ${ok('figures-26.js')} · worker ${last.ctrl ? '✓' : '✗'}` + (why ? ' · ' + why : '');
+    d.textContent = `Offline copy 2.7.1 — page ${ok('index.html')} · app ${ok('app.js')} · figures ${ok('figures-26.js')} · worker ${last.ctrl ? '✓' : '✗'}` + (why ? ' · ' + why : '');
     clearTimeout(d._t); d._t = setTimeout(() => d.remove(), 8000);
     if (m.length || !last.ctrl) fix();
   };
