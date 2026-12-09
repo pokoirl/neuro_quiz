@@ -36,7 +36,7 @@ const ALT = [[/\binsular (cortex|lobe)\b/g, 'insula'], [/\binsula cortex\b/g, 'i
   [/\bnucleus solitarius\b/g, 'solitary nucleus'], [/\bnucleus tractus solitarius\b/g, 'solitary nucleus'],
   [/\bsylvian aqueduct\b/g, 'cerebral aqueduct'], [/\b(sylvian|lateral) fissure\b/g, 'sylvian sulcus'], [/\brolandic (sulcus|fissure)\b/g, 'sulcus rolando'], [/\bfissure rolando\b/g, 'sulcus rolando'], [/\baqueduct sylvius\b/g, 'cerebral aqueduct'],
   [/\bedinger westphal\b/g, 'ew'], [/\bpontine paramedian reticular formation\b/g, 'pprf'], [/\bparamedian pontine reticular formation\b/g, 'pprf'],
-  [/\bcerebrospinal fluid\b/g, 'csf'], [/\bfourth ventricle\b/g, '4th ventricle'], [/\bthird ventricle\b/g, '3rd ventricle']];
+  [/\bcerebrospinal fluid\b/g, 'csf'], [/\bfourth ventricle\b/g, '4th ventricle'], [/\bthird ventricle\b/g, '3rd ventricle'], [/\bcaudate nucleus\b/g, 'caudate']];
 // a bracket that is simply another name for the structure counts as a full answer ("falx", "torcular", "restiform body"…);
 // brackets that only describe it ("roof", "cut", "body") do not
 const SYN = /^(falx|torcular|calvaria|trigone|interventricular|infundibulum|adenohypophysis|neurohypophysis|dorsal columns|restiform body|basis pontis|cerebral peduncle|crus|spinothalamic tract|spinothalamic|trigeminal lemniscus|forceps minor|forceps major|interthalamic adhesion|median aperture|coccygeal ligament|precentral gyrus|postcentral gyrus|pial plexus|posterior interposed|anterior interposed|medial striate|brachium conjunctivum|brachium pontis|lateral aperture|striate cortex|calcarine cortex)$/i;
@@ -55,6 +55,7 @@ function alts(label) {
   if (base.includes('→')) A.add(base.split('→')[0]);
   if (base.includes(' / ')) base.split(' / ').forEach(x => A.add(x));
   if (base.includes(' — ')) A.add(base.replace(' — ', ' '));
+  if (/ side$/i.test(base)) { const b = base.replace(/ side$/i, ''); A.add(b); if (b.includes(' — ')) A.add(b.replace(' — ', ' ')); }
   if (/ nucleus$/i.test(base)) A.add(base.replace(/ nucleus$/i, ''));
   if (/ (tract|artery)$/i.test(base)) A.add(base.replace(/ (tract|artery)$/i, ''));   // "corticospinal", "basilar"
   if (base.includes(', ')) A.add(base.split(', ').reverse().join(' '));                  // "Internal capsule, posterior limb" = "posterior limb of internal capsule"
@@ -83,7 +84,8 @@ const OPP = [['anterior', 'posterior'], ['superior', 'inferior'], ['medial', 'la
   ['anteromedial', 'posteromedial'], ['ventromedial', 'ventrolateral'], ['dorsomedial', 'dorsolateral'], ['posterolateral', 'posteromedial'],
   ['anterolateral', 'anteromedial'], ['crossed', 'uncrossed'], ['ipsilateral', 'contralateral'], ['sensory', 'motor'], ['upper', 'lower'],
   ['greater', 'lesser'], ['major', 'minor'], ['deep', 'superficial'], ['anterior', 'inferior'], ['posterior', 'superior'], ['inferior', 'posterior'], ['superior', 'anterior'],
-  ['lateral', 'ventral'], ['medial', 'dorsal'], ['central', 'lateral'], ['frontal', 'occipital'], ['frontal', 'temporal'], ['occipital', 'temporal']];
+  ['lateral', 'ventral'], ['medial', 'dorsal'], ['central', 'lateral'], ['frontal', 'occipital'], ['frontal', 'temporal'], ['occipital', 'temporal'],
+  ['genu', 'splenium'], ['rostrum', 'splenium'], ['head', 'body'], ['head', 'tail'], ['body', 'tail']];
 /* Horns: the ventricle's frontal/occipital/temporal horns are also called anterior/posterior/inferior; the cord's anterior/posterior
    horns are also called ventral/dorsal. Which pair applies depends on the card, so the swap is made per card, on both sides.
    In ventricle cards "lateral" can be left out once a part is named ("atrium ventricle", "body of the ventricle"). */
