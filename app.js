@@ -30,13 +30,14 @@ const ABBR = { a: 'artery', art: 'artery', aa: 'arteries', v: 'v', pca: 'posteri
   mlf: 'medial longitudinal fasciculus', vpl: 'ventral posterolateral nucleus', vpm: 'ventral posteromedial nucleus', lgn: 'lateral geniculate nucleus', lgb: 'lateral geniculate nucleus',
   mgn: 'medial geniculate nucleus', mgb: 'medial geniculate nucleus', sn: 'substantia nigra', stn: 'subthalamic nucleus', plic: 'posterior limb internal capsule',
   alic: 'anterior limb internal capsule', pprf: 'pprf', csf: 'csf', nts: 'solitary nucleus', cst: 'corticospinal tract', dcml: 'dorsal column medial lemniscus',
+  gse: 'general somatic efferent', gsa: 'general somatic afferent', gve: 'general visceral efferent', gva: 'general visceral afferent',
   sss: 'superior sagittal sinus', iss: 'inferior sagittal sinus', icv: 'internal cerebral vein', vog: 'great cerebral vein', ew: 'ew' };
 const ALT = [[/\binsular (cortex|lobe)\b/g, 'insula'], [/\binsula cortex\b/g, 'insula'], [/\bfalx cerebri\b/g, 'falx'], [/\b(great |median )?longitudinal fissure\b/g, 'interhemispheric fissure'], [/\bdorsal column\b/g, 'dorsal columns'], [/\bbasilar trunk\b/g, 'basilar artery'], [/\bspinothalamic( tract)?\b/g, 'anterolateral system'],
   [/\b(great )?vein galen\b/g, 'great cerebral vein'], [/\bgalen vein\b/g, 'great cerebral vein'],
   [/\bnucleus solitarius\b/g, 'solitary nucleus'], [/\bnucleus tractus solitarius\b/g, 'solitary nucleus'],
   [/\bsylvian aqueduct\b/g, 'cerebral aqueduct'], [/\b(sylvian|lateral) fissure\b/g, 'sylvian sulcus'], [/\brolandic (sulcus|fissure)\b/g, 'sulcus rolando'], [/\bfissure rolando\b/g, 'sulcus rolando'], [/\baqueduct sylvius\b/g, 'cerebral aqueduct'],
   [/\bedinger westphal\b/g, 'ew'], [/\bpontine paramedian reticular formation\b/g, 'pprf'], [/\bparamedian pontine reticular formation\b/g, 'pprf'],
-  [/\bcerebrospinal fluid\b/g, 'csf'], [/\bfourth ventricle\b/g, '4th ventricle'], [/\bthird ventricle\b/g, '3rd ventricle'], [/\bcaudate nucleus\b/g, 'caudate']];
+  [/\bcerebrospinal fluid\b/g, 'csf'], [/\bfourth ventricle\b/g, '4th ventricle'], [/\bthird ventricle\b/g, '3rd ventricle'], [/\bcaudate nucleus\b/g, 'caudate'], [/\bchoroid plexus\b/g, 'plexus']];
 // a bracket that is simply another name for the structure counts as a full answer ("falx", "torcular", "restiform body"…);
 // brackets that only describe it ("roof", "cut", "body") do not
 const SYN = /^(falx|torcular|calvaria|trigone|interventricular|infundibulum|adenohypophysis|neurohypophysis|dorsal columns|restiform body|basis pontis|cerebral peduncle|crus|spinothalamic tract|spinothalamic|trigeminal lemniscus|forceps minor|forceps major|interthalamic adhesion|median aperture|coccygeal ligament|precentral gyrus|postcentral gyrus|pial plexus|posterior interposed|anterior interposed|medial striate|brachium conjunctivum|brachium pontis|lateral aperture|striate cortex|calcarine cortex)$/i;
@@ -51,18 +52,38 @@ function alts(label) {
   // "Basal vein (Rosenthal)" → "vein of Rosenthal", "Rosenthal vein"
   const epo = label.match(/^(.*?)(\S+)\s*\((?:of )?([A-Z][a-zé]+)\)\s*$/);
   if (epo) { A.add(epo[2] + ' of ' + epo[3]); A.add(epo[3] + ' ' + epo[2]); A.add(epo[3]); }
-  if (label.includes(':')) A.add(label.split(':')[0]);
+  const part = partOf(label);
+  if (part) part.full.forEach(x => A.add(x));                                       // "Crus cerebri: corticospinal fibres" → the fibres are the answer
+  else if (label.includes(':')) { const h = label.split(':')[0]; A.add(h); A.add(h.replace(/\s*\([^)]*\)?/g, '')); }                        // "Abducens nerve (VI): exits anteriorly" → the nerve is the answer
+  const dsc = base.match(/^(.*) — (upper limb|lower limb|alar plate|basal plate|preolivary exit|postolivary exit|internal surface)$/i);
+  if (dsc) A.add(dsc[1]);                                                            // the part after the dash only describes it
   if (base.includes('→')) A.add(base.split('→')[0]);
   if (base.includes(' / ')) base.split(' / ').forEach(x => A.add(x));
   if (base.includes(' — ')) A.add(base.replace(' — ', ' '));
+  // the slice only shows the front end of the thalamus; the tubercle itself isn't drawn, so "thalamus" is a full answer (as on the other slice cards)
+  if (/^thalamus — anterior tubercle$/i.test(base)) { A.add('Thalamus'); A.add('anterior thalamus'); A.add('anterior tubercle of thalamus'); }
   if (/ side$/i.test(base)) { const b = base.replace(/ side$/i, ''); A.add(b); if (b.includes(' — ')) A.add(b.replace(' — ', ' ')); }
   if (/ nucleus$/i.test(base)) A.add(base.replace(/ nucleus$/i, ''));
   if (/ (tract|artery)$/i.test(base)) A.add(base.replace(/ (tract|artery)$/i, ''));   // "corticospinal", "basilar"
   if (base.includes(', ')) A.add(base.split(', ').reverse().join(' '));                  // "Internal capsule, posterior limb" = "posterior limb of internal capsule"
   return [...A].map(norm).filter(x => x.length);
 }
+/* "Group: member" labels — the member is the answer, the group alone is not ("Spinal cord: GSE", "Vestibular nuclei: lateral") */
+const GROUP = /^(crus cerebri|inferior colliculus|lateral motor cell columns|plexus|solitary nucleus and tract|spinal cord|spinal trigeminal nucleus|vestibular nuclei|corticospinal somatotopy)$/i;
+const NEAR = /^(crus cerebri|inferior colliculus|solitary nucleus and tract|spinal trigeminal nucleus|vestibular nuclei|facial nerve)$/i;   // group alone = "almost"
+const BARE = /^(lateral|medial|superior|inferior|spinal|spinal \/ inferior)$/i;      // too short to stand alone
+function partOf(label) {
+  const i = label.indexOf(':'); if (i < 0) return null;
+  const head = label.slice(0, i).replace(/\s*\([^)]*\)/g, '').trim();
+  const tail = label.slice(i + 1).replace(/\s*\([^)]*\)/g, '').trim();
+  if (!GROUP.test(head) && !(/^facial nerve$/i.test(head) && /^internal genu/i.test(tail))) return null;
+  const full = new Set();
+  for (const t of tail.split(' / ')) { if (!BARE.test(t)) full.add(t); full.add(t + ' ' + head); full.add(head + ' ' + t); full.add(t + ' of ' + head); }
+  return { head, full: [...full] };
+}
 function softAlts(label) {                                   // half-answers that should prompt "almost", never count as right on their own
   const base = label.replace(/\s*\([^)]*\)/g, '').trim(), A = new Set();
+  const part = partOf(label); if (part && NEAR.test(part.head)) A.add(part.head);
   if (base.includes(' — ')) base.split(' — ').forEach(x => A.add(x));
   if (base.includes(' → ')) A.add(base.split(' → ')[1]);
   const mid = label.match(/^(.*?)(\S+)\s*\(([^)]+)\)\s+(\S.*)$/);
